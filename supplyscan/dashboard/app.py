@@ -133,7 +133,380 @@ async def run_dashboard_scan(package: str, version: str | None, source: str, mod
     await ScanStore.default().save(report)
     return report
 
+def render_page(
+    title: str,
+    reports: list[ScanReport],
+    result_panel: str,
+    stats: dict[str, int | float],
+) -> str:
+    """Render a complete dashboard HTML page."""
 
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{html.escape(title)} - SupplyScan</title>
+  <style>
+    :root {{
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --surface-2: #fafafa;
+      --text: #111111;
+      --muted: #6b6b6b;
+      --line: #e2e2e2;
+      --line-strong: #111111;
+      --accent: #111111;
+      --accent-2: #0055cc;
+      --danger: #b00020;
+      --danger-bg: #fdf2f3;
+      --clean: #1a6b2a;
+      --clean-bg: #f2f9f3;
+      --warn: #7a5200;
+      --warn-bg: #fdf8ec;
+      font-family: "IBM Plex Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{ margin: 0; min-height: 100vh; }}
+
+    .shell {{ max-width: 1080px; margin: 0 auto; padding: 36px 28px 72px; }}
+
+    header {{
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 24px;
+      align-items: end;
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 2px solid var(--line-strong);
+    }}
+    .eyebrow {{
+      color: var(--muted);
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }}
+    h1 {{
+      font-size: 32px;
+      line-height: 1.1;
+      margin: 8px 0 8px;
+      letter-spacing: -0.02em;
+      font-weight: 700;
+    }}
+    .subtitle {{
+      margin: 0;
+      color: var(--muted);
+      max-width: 640px;
+      font-size: 14px;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }}
+
+    .scan-form {{
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) 120px auto;
+      gap: 0;
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      padding: 0;
+      border-radius: 0;
+    }}
+    input {{
+      width: 100%;
+      padding: 11px 12px;
+      border: 0;
+      border-right: 1px solid var(--line);
+      border-radius: 0;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+    }}
+    input:last-of-type {{ border-right: 1px solid var(--line-strong); }}
+    input::placeholder {{ color: var(--muted); }}
+    input:focus {{ outline: 2px solid var(--accent-2); outline-offset: -2px; }}
+    button, a.button {{
+      padding: 11px 18px;
+      border: 0;
+      border-radius: 0;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }}
+    button:hover, a.button:hover {{ background: var(--accent-2); }}
+    button:disabled {{ opacity: .5; cursor: progress; }}
+
+    .grid {{
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0;
+      margin-bottom: 20px;
+      border: 1px solid var(--line-strong);
+      border-bottom: 0;
+    }}
+    .metric {{
+      background: var(--surface);
+      border: 0;
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line-strong);
+      border-radius: 0;
+      padding: 18px 20px;
+    }}
+    .metric:last-child {{ border-right: 0; }}
+    .metric span {{
+      display: block;
+      color: var(--muted);
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }}
+    .metric strong {{
+      display: block;
+      margin-top: 6px;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 36px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }}
+    .metric.clean strong {{ color: var(--clean); }}
+    .metric.threat strong {{ color: var(--danger); }}
+
+    .panel {{
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: 0;
+      padding: 0;
+      margin-bottom: 20px;
+    }}
+    .panel h2 {{
+      margin: 0;
+      padding: 14px 20px;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--line-strong);
+    }}
+    .panel > div {{ padding: 16px 20px; }}
+
+    .status-line {{
+      color: var(--muted);
+      min-height: 20px;
+      margin: 0 0 16px;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }}
+
+    table {{
+      width: 100%;
+      border-collapse: collapse;
+      border-spacing: 0;
+    }}
+    th {{
+      text-align: left;
+      color: var(--muted);
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      padding: 8px 10px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--line-strong);
+    }}
+    td {{
+      padding: 12px 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      font-size: 14px;
+    }}
+    td:first-child, td:last-child {{ border-radius: 0; border-left: 0; border-right: 0; }}
+    tr.clean-row td {{ background: var(--clean-bg); }}
+    tr.threat-row td {{ background: var(--danger-bg); }}
+    tr.warn-row td {{ background: var(--warn-bg); }}
+
+    .pkg a {{
+      color: var(--accent-2);
+      font-weight: 600;
+      text-decoration: none;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }}
+    .pkg a:hover {{ text-decoration: underline; }}
+
+    .badge {{
+      display: inline-block;
+      min-width: 76px;
+      text-align: center;
+      padding: 3px 8px;
+      border-radius: 0;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      border: 1px solid currentColor;
+      background: transparent;
+    }}
+    .sev-INFO {{ color: #1a6b2a; background: #eaf6ec; }}
+    .sev-LOW {{ color: #7a5200; background: #fbf3dd; }}
+    .sev-MEDIUM {{ color: #8a4b12; background: #fcecd8; }}
+    .sev-HIGH {{ color: #8a1c14; background: #fbe0dd; }}
+    .sev-CRITICAL {{ color: #fff; background: #7a1210; border-color: #7a1210; }}
+
+    .signals {{ margin: 8px 0 0; padding-left: 18px; }}
+    .signals li {{ margin: 2px 0; font-size: 13px; }}
+
+    .ai {{
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-left: 3px solid var(--accent-2);
+      background: var(--surface-2);
+      border-radius: 0;
+    }}
+    .ai p {{
+      white-space: pre-wrap;
+      margin: 0;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+    }}
+
+    .empty {{
+      color: var(--muted);
+      padding: 20px;
+      border: 1px dashed var(--line);
+      border-radius: 0;
+      text-align: center;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }}
+
+    @media (max-width: 850px) {{
+      .shell {{ padding: 24px 16px 48px; }}
+      header {{ grid-template-columns: 1fr; }}
+      h1 {{ font-size: 26px; }}
+      .scan-form {{ grid-template-columns: 1fr; }}
+      .scan-form input {{ border-right: 0; border-bottom: 1px solid var(--line); }}
+      .scan-form input:last-of-type {{ border-bottom: 1px solid var(--line-strong); }}
+      .grid {{ grid-template-columns: 1fr; }}
+      .metric {{ border-right: 0; }}
+      table {{ font-size: 13px; }}
+    }}
+
+    @media (prefers-color-scheme: dark) {{
+      :root {{
+        --bg: #0c0c0c;
+        --surface: #0c0c0c;
+        --surface-2: #161616;
+        --text: #e8e8e8;
+        --muted: #8a8a8a;
+        --line: #262626;
+        --line-strong: #e8e8e8;
+        --accent: #e8e8e8;
+        --accent-2: #6aa9ff;
+        --danger: #ff6b6b;
+        --danger-bg: #1f1213;
+        --clean: #6bcf7f;
+        --clean-bg: #101c12;
+        --warn: #e0b46a;
+        --warn-bg: #1d170c;
+      }}
+      button, a.button {{ color: #0c0c0c; }}
+      button:hover, a.button:hover {{ color: #0c0c0c; }}
+      .sev-INFO {{ color: #6bcf7f; background: #102016; }}
+      .sev-LOW {{ color: #e0b46a; background: #1d170c; }}
+      .sev-MEDIUM {{ color: #f0a86a; background: #21150c; }}
+      .sev-HIGH {{ color: #ff8a80; background: #211010; }}
+      .sev-CRITICAL {{ color: #0c0c0c; background: #ff8a80; border-color: #ff8a80; }}
+    }}
+  </style>
+</head>
+<body>
+<main class="shell">
+  <header>
+    <div>
+      <div class="eyebrow">Autonomous package defense</div>
+      <h1>{html.escape(title)}</h1>
+      <p class="subtitle">Live supply-chain scan history from {html.escape(str(default_store_path()))}</p>
+    </div>
+    <form id="scan-form" class="scan-form">
+      <input id="package-input" name="package" placeholder="Package name, e.g. colourama" autocomplete="off">
+      <input id="version-input" name="version" placeholder="Version">
+      <button id="scan-button" type="submit">Scan</button>
+    </form>
+  </header>
+  <section id="metrics" class="grid">{render_metric_cards(stats)}</section>
+  <p id="status-line" class="status-line"></p>
+  <section id="result-panel">{result_panel}</section>
+  <section class="panel">
+    <h2>Recent Scans</h2>
+    <div id="history-table">{render_history_table(reports)}</div>
+  </section>
+</main>
+<script>
+const form = document.getElementById('scan-form');
+const packageInput = document.getElementById('package-input');
+const versionInput = document.getElementById('version-input');
+const button = document.getElementById('scan-button');
+const statusLine = document.getElementById('status-line');
+const resultPanel = document.getElementById('result-panel');
+const historyTable = document.getElementById('history-table');
+const metrics = document.getElementById('metrics');
+
+function metricCards(stats) {{
+  return `
+    <article class="metric"><span>Total scans</span><strong>${{stats.total_scans}}</strong></article>
+    <article class="metric threat"><span>Threats blocked</span><strong>${{stats.threats_blocked}}</strong></article>
+    <article class="metric clean"><span>Clean packages</span><strong>${{stats.clean_packages}}</strong></article>
+  `;
+}}
+
+form.addEventListener('submit', async (event) => {{
+  event.preventDefault();
+  const packageName = packageInput.value.trim();
+  if (!packageName) {{
+    statusLine.textContent = 'Enter a package name to scan.';
+    return;
+  }}
+  const version = versionInput.value.trim();
+  const query = version ? `?version=${{encodeURIComponent(version)}}` : '';
+  button.disabled = true;
+  statusLine.textContent = `Scanning ${{packageName}}...`;
+  try {{
+    const response = await fetch(`/api/scan/${{encodeURIComponent(packageName)}}${{query}}`);
+    if (!response.ok) {{
+      throw new Error(`HTTP ${{response.status}}`);
+    }}
+    const data = await response.json();
+    resultPanel.innerHTML = data.result_html;
+    historyTable.innerHTML = data.history_html;
+    metrics.innerHTML = metricCards(data.stats);
+    statusLine.textContent = `${{data.report.target.name}} scanned in ${{data.report.duration_ms}}ms.`;
+  }} catch (error) {{
+    statusLine.textContent = `Scan failed: ${{error.message}}`;
+  }} finally {{
+    button.disabled = false;
+  }}
+}});
+</script>
+</body>
+</html>
+"""
+
+'''
 def render_page(
     title: str,
     reports: list[ScanReport],
@@ -310,7 +683,7 @@ form.addEventListener('submit', async (event) => {{
 </script>
 </body>
 </html>"""
-
+'''
 
 def render_metric_cards(stats: dict[str, int | float]) -> str:
     """Render top-level dashboard metric cards."""
