@@ -299,7 +299,7 @@ def render_page(
     }}
     .panel h2 {{
       margin: 0;
-      padding: 14px 14px;
+      padding: 14px 15px;
       font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
       font-weight: 600;
@@ -308,6 +308,13 @@ def render_page(
       border-bottom: 1px solid var(--line-strong);
     }}
     .panel > div {{ padding: 0; }}
+
+    /* ✅ ADDED: .stat indentation + spacing */
+    .stat {{
+      padding-left: 15px;
+      padding-right: 15px;
+      margin: 8px 0;
+    }}
 
     .status-line {{
       color: var(--muted);
@@ -376,7 +383,7 @@ def render_page(
 
     .ai {{
       margin-top: 12px;
-      padding: 12px 14px;
+      padding: 12px 15px;
       border-left: 3px solid var(--accent-2);
       background: var(--surface-2);
       border-radius: 0;
@@ -448,13 +455,14 @@ def render_page(
       <p class="subtitle">Live supply-chain scan history</p>
     </div>
     <form id="scan-form" class="scan-form" autocomplete="off">
-      <input id="package-input" name="package" type="text" placeholder="Package name, e.g. colourama" autocomplete="off" spellcheck="false">
+      <input id="package-input" name="package" type="text" placeholder="e.g. colourama" autocomplete="off" spellcheck="false">
       <input id="version-input" name="version" type="text" placeholder="Version" autocomplete="off" spellcheck="false">
       <button id="scan-button" type="submit">Scan</button>
     </form>
   </header>
   <section id="metrics" class="grid">{metrics_cards}</section>
   <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
+  <!-- ✅ ONLY result container. JS replaces its innerHTML. -->
   <section id="result-panel" class="panel">{result_panel}</section>
   <section class="panel">
     <h2>Recent Scans</h2>
@@ -510,185 +518,6 @@ form.addEventListener('submit', async (event) => {{
 </script>
 </body>
 </html>"""
-
-'''
-def render_page(
-    title: str,
-    reports: list[ScanReport],
-    result_panel: str,
-    stats: dict[str, int | float],
-) -> str:
-    """Render a complete dashboard HTML page."""
-
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{html.escape(title)} - SupplyScan</title>
-  <style>
-    :root {{
-      color-scheme: light dark;
-      --bg: #f5f7fb;
-      --surface: #ffffff;
-      --surface-2: #eef2f7;
-      --text: #172033;
-      --muted: #64748b;
-      --line: #dbe3ef;
-      --accent: #0f766e;
-      --accent-2: #2563eb;
-      --danger: #dc2626;
-      --danger-bg: #fff1f2;
-      --clean: #15803d;
-      --clean-bg: #ecfdf5;
-      --warn: #b45309;
-      --warn-bg: #fffbeb;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-    }}
-    * {{ box-sizing: border-box; }}
-    body {{ margin: 0; min-height: 100vh; }}
-    .shell {{ max-width: 1180px; margin: 0 auto; padding: 32px; }}
-    header {{ display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: end; margin-bottom: 24px; }}
-    .eyebrow {{ color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }}
-    h1 {{ font-size: 34px; line-height: 1.1; margin: 6px 0 8px; letter-spacing: 0; }}
-    .subtitle {{ margin: 0; color: var(--muted); max-width: 680px; }}
-    .scan-form {{ display: grid; grid-template-columns: minmax(220px, 1fr) 120px auto; gap: 8px; background: var(--surface); border: 1px solid var(--line); padding: 10px; border-radius: 8px; box-shadow: 0 14px 40px rgba(15,23,42,.08); }}
-    input {{ width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }}
-    button, a.button {{ padding: 11px 14px; border: 0; border-radius: 6px; background: var(--accent); color: white; text-decoration: none; cursor: pointer; font-weight: 750; }}
-    button:disabled {{ opacity: .65; cursor: progress; }}
-    .grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }}
-    .metric {{ background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; box-shadow: 0 14px 32px rgba(15,23,42,.06); }}
-    .metric span {{ display: block; color: var(--muted); font-size: 13px; font-weight: 750; }}
-    .metric strong {{ display: block; margin-top: 6px; font-size: 34px; letter-spacing: 0; }}
-    .metric.clean strong {{ color: var(--clean); }}
-    .metric.threat strong {{ color: var(--danger); }}
-    .panel {{ background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; margin-bottom: 18px; box-shadow: 0 14px 32px rgba(15,23,42,.06); }}
-    .panel h2 {{ margin: 0 0 12px; font-size: 18px; }}
-    .status-line {{ color: var(--muted); min-height: 22px; margin: 0 0 14px; }}
-    table {{ width: 100%; border-collapse: separate; border-spacing: 0 8px; }}
-    th {{ text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 0 12px 4px; }}
-    td {{ padding: 13px 12px; background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); vertical-align: top; }}
-    td:first-child {{ border-left: 1px solid var(--line); border-radius: 8px 0 0 8px; }}
-    td:last-child {{ border-right: 1px solid var(--line); border-radius: 0 8px 8px 0; }}
-    tr.clean-row td {{ background: var(--clean-bg); }}
-    tr.threat-row td {{ background: var(--danger-bg); }}
-    tr.warn-row td {{ background: var(--warn-bg); }}
-    .pkg a {{ color: var(--accent-2); font-weight: 800; text-decoration: none; }}
-    .badge {{ display: inline-flex; min-width: 82px; justify-content: center; padding: 5px 8px; border-radius: 999px; font-size: 12px; font-weight: 900; }}
-    .sev-INFO {{ background: #dcfce7; color: #166534; }}
-    .sev-LOW {{ background: #fef3c7; color: #92400e; }}
-    .sev-MEDIUM {{ background: #fed7aa; color: #9a3412; }}
-    .sev-HIGH {{ background: #fee2e2; color: #991b1b; }}
-    .sev-CRITICAL {{ background: #7f1d1d; color: #fee2e2; }}
-    .signals {{ margin: 8px 0 0; padding-left: 20px; }}
-    .ai {{ margin-top: 14px; padding: 12px; border-left: 4px solid var(--accent-2); background: var(--surface-2); border-radius: 6px; }}
-    .ai p {{ white-space: pre-wrap; margin: 0; }}
-    .empty {{ color: var(--muted); padding: 18px; border: 1px dashed var(--line); border-radius: 8px; }}
-    @media (max-width: 850px) {{
-      .shell {{ padding: 20px; }}
-      header {{ grid-template-columns: 1fr; }}
-      .scan-form {{ grid-template-columns: 1fr; }}
-      .grid {{ grid-template-columns: 1fr; }}
-      table {{ font-size: 14px; }}
-    }}
-    @media (prefers-color-scheme: dark) {{
-      :root {{
-        --bg: #0b1020;
-        --surface: #141b2d;
-        --surface-2: #101827;
-        --text: #e5edf9;
-        --muted: #9aa8bd;
-        --line: #263246;
-        --accent: #2dd4bf;
-        --accent-2: #60a5fa;
-        --danger: #fb7185;
-        --danger-bg: #33141d;
-        --clean: #4ade80;
-        --clean-bg: #10281c;
-        --warn-bg: #2b2112;
-      }}
-      .metric, .panel, .scan-form {{ box-shadow: none; }}
-      .sev-INFO {{ background: #064e3b; color: #bbf7d0; }}
-      .sev-LOW {{ background: #422006; color: #fde68a; }}
-      .sev-MEDIUM {{ background: #7c2d12; color: #fed7aa; }}
-      .sev-HIGH {{ background: #7f1d1d; color: #fecaca; }}
-      .sev-CRITICAL {{ background: #fecaca; color: #7f1d1d; }}
-    }}
-  </style>
-</head>
-<body>
-<main class="shell">
-  <header>
-    <div>
-      <div class="eyebrow">Autonomous package defense</div>
-      <h1>{html.escape(title)}</h1>
-      <p class="subtitle">Live supply-chain scan history from {html.escape(str(default_store_path()))}</p>
-    </div>
-    <form id="scan-form" class="scan-form">
-      <input id="package-input" name="package" placeholder="e.g. colourama" autocomplete="off">
-      <input id="version-input" name="version" placeholder="Version">
-      <button id="scan-button" type="submit">Scan</button>
-    </form>
-  </header>
-  <section id="metrics" class="grid">{render_metric_cards(stats)}</section>
-  <p id="status-line" class="status-line"></p>
-  <section id="result-panel">{result_panel}</section>
-  <section class="panel">
-    <h2>Recent Scans</h2>
-    <div id="history-table">{render_history_table(reports)}</div>
-  </section>
-</main>
-<script>
-const form = document.getElementById('scan-form');
-const packageInput = document.getElementById('package-input');
-const versionInput = document.getElementById('version-input');
-const button = document.getElementById('scan-button');
-const statusLine = document.getElementById('status-line');
-const resultPanel = document.getElementById('result-panel');
-const historyTable = document.getElementById('history-table');
-const metrics = document.getElementById('metrics');
-
-function metricCards(stats) {{
-  return `
-    <article class="metric"><span>Total scans</span><strong>${{stats.total_scans}}</strong></article>
-    <article class="metric threat"><span>Threats blocked</span><strong>${{stats.threats_blocked}}</strong></article>
-    <article class="metric clean"><span>Clean packages</span><strong>${{stats.clean_packages}}</strong></article>
-  `;
-}}
-
-form.addEventListener('submit', async (event) => {{
-  event.preventDefault();
-  const packageName = packageInput.value.trim();
-  if (!packageName) {{
-    statusLine.textContent = 'Enter a package name to scan.';
-    return;
-  }}
-  const version = versionInput.value.trim();
-  const query = version ? `?version=${{encodeURIComponent(version)}}` : '';
-  button.disabled = true;
-  statusLine.textContent = `Scanning ${{packageName}}...`;
-  try {{
-    const response = await fetch(`/api/scan/${{encodeURIComponent(packageName)}}${{query}}`);
-    if (!response.ok) {{
-      throw new Error(`HTTP ${{response.status}}`);
-    }}
-    const data = await response.json();
-    resultPanel.innerHTML = data.result_html;
-    historyTable.innerHTML = data.history_html;
-    metrics.innerHTML = metricCards(data.stats);
-    statusLine.textContent = `${{data.report.target.name}} scanned in ${{data.report.duration_ms}}ms.`;
-  }} catch (error) {{
-    statusLine.textContent = `Scan failed: ${{error.message}}`;
-  }} finally {{
-    button.disabled = false;
-  }}
-}});
-</script>
-</body>
-</html>"""
-'''
 
 def render_metric_cards(stats: dict[str, int | float]) -> str:
     """Render top-level dashboard metric cards."""
