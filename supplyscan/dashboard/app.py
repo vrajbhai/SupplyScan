@@ -35,7 +35,7 @@ async def index() -> HTMLResponse:
     store = ScanStore.default()
     reports = await store.load_recent(20)
     stats = await store.load_stats()
-    body = render_page("SupplyScan Command Center", reports, "", stats)
+    body = render_page("SupplyScan", reports, "", stats)
     return HTMLResponse(body)
 
 
@@ -141,6 +141,9 @@ def render_page(
 ) -> str:
     """Render a complete dashboard HTML page."""
 
+    metrics_cards = render_metric_cards(stats)
+    history_table = render_history_table(reports)
+
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -215,7 +218,7 @@ def render_page(
       padding: 0;
       border-radius: 0;
     }}
-    input {{
+    .scan-form input {{
       width: 100%;
       padding: 11px 12px;
       border: 0;
@@ -226,10 +229,12 @@ def render_page(
       font: inherit;
       font-size: 14px;
     }}
-    input:last-of-type {{ border-right: 1px solid var(--line-strong); }}
-    input::placeholder {{ color: var(--muted); }}
-    input:focus {{ outline: 2px solid var(--accent-2); outline-offset: -2px; }}
-    button, a.button {{
+    .scan-form input:last-of-type {{
+      border-right: 1px solid var(--line-strong);
+    }}
+    .scan-form input::placeholder {{ color: var(--muted); }}
+    .scan-form input:focus {{ outline: 2px solid var(--accent-2); outline-offset: -2px; }}
+    .scan-form button, a.button {{
       padding: 11px 18px;
       border: 0;
       border-radius: 0;
@@ -243,14 +248,14 @@ def render_page(
       text-transform: uppercase;
       font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }}
-    button:hover, a.button:hover {{ background: var(--accent-2); }}
-    button:disabled {{ opacity: .5; cursor: progress; }}
+    .scan-form button:hover, a.button:hover {{ background: var(--accent-2); }}
+    .scan-form button:disabled {{ opacity: .5; cursor: progress; }}
 
     .grid {{
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 0;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
       border: 1px solid var(--line-strong);
       border-bottom: 0;
     }}
@@ -290,10 +295,11 @@ def render_page(
       border-radius: 0;
       padding: 0;
       margin-bottom: 20px;
+      overflow: hidden;
     }}
     .panel h2 {{
       margin: 0;
-      padding: 14px 20px;
+      padding: 14px 14px;
       font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
       font-weight: 600;
@@ -301,12 +307,12 @@ def render_page(
       text-transform: uppercase;
       border-bottom: 1px solid var(--line-strong);
     }}
-    .panel > div {{ padding: 16px 20px; }}
+    .panel > div {{ padding: 0; }}
 
     .status-line {{
       color: var(--muted);
       min-height: 20px;
-      margin: 0 0 16px;
+      margin: 0 0 12px;
       font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
     }}
@@ -323,18 +329,17 @@ def render_page(
       font-size: 10px;
       text-transform: uppercase;
       letter-spacing: .12em;
-      padding: 8px 10px;
+      padding: 10px 14px;
       font-weight: 600;
       border-bottom: 1px solid var(--line-strong);
     }}
     td {{
-      padding: 12px 10px;
+      padding: 12px 14px;
       background: var(--surface);
       border-bottom: 1px solid var(--line);
       vertical-align: top;
       font-size: 14px;
     }}
-    td:first-child, td:last-child {{ border-radius: 0; border-left: 0; border-right: 0; }}
     tr.clean-row td {{ background: var(--clean-bg); }}
     tr.threat-row td {{ background: var(--danger-bg); }}
     tr.warn-row td {{ background: var(--warn-bg); }}
@@ -424,8 +429,8 @@ def render_page(
         --warn: #e0b46a;
         --warn-bg: #1d170c;
       }}
-      button, a.button {{ color: #0c0c0c; }}
-      button:hover, a.button:hover {{ color: #0c0c0c; }}
+      .scan-form button, a.button {{ color: #0c0c0c; }}
+      .scan-form button:hover, a.button:hover {{ color: #0c0c0c; }}
       .sev-INFO {{ color: #6bcf7f; background: #102016; }}
       .sev-LOW {{ color: #e0b46a; background: #1d170c; }}
       .sev-MEDIUM {{ color: #f0a86a; background: #21150c; }}
@@ -440,20 +445,20 @@ def render_page(
     <div>
       <div class="eyebrow">Autonomous package defense</div>
       <h1>{html.escape(title)}</h1>
-      <p class="subtitle">Live supply-chain scan history from {html.escape(str(default_store_path()))}</p>
+      <p class="subtitle">Live supply-chain scan history</p>
     </div>
-    <form id="scan-form" class="scan-form">
-      <input id="package-input" name="package" placeholder="Package name, e.g. colourama" autocomplete="off">
-      <input id="version-input" name="version" placeholder="Version">
+    <form id="scan-form" class="scan-form" autocomplete="off">
+      <input id="package-input" name="package" type="text" placeholder="Package name, e.g. colourama" autocomplete="off" spellcheck="false">
+      <input id="version-input" name="version" type="text" placeholder="Version" autocomplete="off" spellcheck="false">
       <button id="scan-button" type="submit">Scan</button>
     </form>
   </header>
-  <section id="metrics" class="grid">{render_metric_cards(stats)}</section>
-  <p id="status-line" class="status-line"></p>
-  <section id="result-panel">{result_panel}</section>
+  <section id="metrics" class="grid">{metrics_cards}</section>
+  <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
+  <section id="result-panel" class="panel">{result_panel}</section>
   <section class="panel">
     <h2>Recent Scans</h2>
-    <div id="history-table">{render_history_table(reports)}</div>
+    <div id="history-table">{history_table}</div>
   </section>
 </main>
 <script>
@@ -479,6 +484,7 @@ form.addEventListener('submit', async (event) => {{
   const packageName = packageInput.value.trim();
   if (!packageName) {{
     statusLine.textContent = 'Enter a package name to scan.';
+    packageInput.focus();
     return;
   }}
   const version = versionInput.value.trim();
@@ -503,8 +509,7 @@ form.addEventListener('submit', async (event) => {{
 }});
 </script>
 </body>
-</html>
-"""
+</html>"""
 
 '''
 def render_page(
@@ -622,7 +627,7 @@ def render_page(
       <p class="subtitle">Live supply-chain scan history from {html.escape(str(default_store_path()))}</p>
     </div>
     <form id="scan-form" class="scan-form">
-      <input id="package-input" name="package" placeholder="Package name, e.g. colourama" autocomplete="off">
+      <input id="package-input" name="package" placeholder="e.g. colourama" autocomplete="off">
       <input id="version-input" name="version" placeholder="Version">
       <button id="scan-button" type="submit">Scan</button>
     </form>
