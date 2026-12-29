@@ -16,6 +16,8 @@ from supplyscan.core.scanner import SupplyScanScanner
 from supplyscan.core.version_resolver import resolve_latest_version
 from supplyscan.db import ScanStore, default_store_path
 from supplyscan.models import ScanReport, ScanTarget, Severity
+from pathlib import Path
+from fastapi.responses import FileResponse
 
 
 app = FastAPI(title="SupplyScan Dashboard")
@@ -38,6 +40,11 @@ async def index() -> HTMLResponse:
     body = render_page("SupplyScan", reports, "", stats)
     return HTMLResponse(body)
 
+_DASHBOARD_DIR = Path(__file__).resolve().parent
+
+@app.get("/favicon.svg", include_in_schema=False)
+async def favicon() -> FileResponse:
+    return FileResponse(_DASHBOARD_DIR / "favicon.svg", media_type="image/svg+xml")
 
 @app.get("/scan/{package}", response_model=None)
 async def scan_package(
@@ -156,6 +163,7 @@ def render_page(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{html.escape(title)} - SupplyScan</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
     :root {{
       color-scheme: light dark;
