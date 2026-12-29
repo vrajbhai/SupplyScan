@@ -60,7 +60,7 @@ async def scan_package(
     body = render_page(
         f"Scan Result: {package}",
         reports,
-        render_scan_result(report),
+        render_result_panel(report),
         stats,
     )
     return HTMLResponse(body)
@@ -86,7 +86,12 @@ async def api_history(limit: int = Query(default=20, ge=1, le=200)) -> JSONRespo
     """Return recent scan history as JSON for the frontend."""
 
     reports = await ScanStore.default().load_recent(limit)
-    return JSONResponse({"reports": [report_to_json(report) for report in reports], "items": [report_to_json(report) for report in reports]})
+    return JSONResponse(
+        {
+            "reports": [report_to_json(report) for report in reports],
+            "items": [report_to_json(report) for report in reports],
+        }
+    )
 
 
 @app.get("/api/scan/{package}", response_model=None)
@@ -107,7 +112,7 @@ async def api_scan_package(
             "report": report_to_json(report),
             "stats": stats_to_json(stats),
             "history_html": render_history_table(reports),
-            "result_html": render_scan_result(report),
+            "result_html": render_result_panel(report),
         }
     )
 
@@ -124,7 +129,7 @@ async def run_dashboard_scan(package: str, version: str | None, source: str, mod
         from fastapi import HTTPException
         raise HTTPException(status_code=404, detail=resolved.warning)
     report = await scanner.scan(resolved.target)
-    
+
     metadata = {**report.metadata, "scan_mode": mode}
     if resolved.exists_in_both:
         metadata["dual_registry"] = True
@@ -132,6 +137,7 @@ async def run_dashboard_scan(package: str, version: str | None, source: str, mod
     report = report.model_copy(update={"metadata": metadata})
     await ScanStore.default().save(report)
     return report
+
 
 def render_page(
     title: str,
@@ -309,7 +315,6 @@ def render_page(
     }}
     .panel > div {{ padding: 0; }}
 
-    /* ✅ ADDED: .stat indentation + spacing */
     .stat {{
       padding-left: 15px;
       padding-right: 15px;
@@ -378,11 +383,11 @@ def render_page(
     .sev-HIGH {{ color: #8a1c14; background: #fbe0dd; }}
     .sev-CRITICAL {{ color: #fff; background: #7a1210; border-color: #7a1210; }}
 
-    .signals {{ margin: 8px 0 0; padding-left: 18px; }}
+    .signals {{ margin: 8px 15px 12px; padding-left: 18px; }}
     .signals li {{ margin: 2px 0; font-size: 13px; }}
 
     .ai {{
-      margin-top: 12px;
+      margin: 12px 15px;
       padding: 12px 15px;
       border-left: 3px solid var(--accent-2);
       background: var(--surface-2);
@@ -390,7 +395,7 @@ def render_page(
     }}
     .ai p {{
       white-space: pre-wrap;
-      margin: 0;
+      margin: 6px 0 0;
       font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
       line-height: 1.6;
@@ -462,7 +467,6 @@ def render_page(
   </header>
   <section id="metrics" class="grid">{metrics_cards}</section>
   <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
-  <!-- ✅ ONLY result container. JS replaces its innerHTML. -->
   <section id="result-panel" class="panel">{result_panel}</section>
   <section class="panel">
     <h2>Recent Scans</h2>
@@ -519,6 +523,7 @@ form.addEventListener('submit', async (event) => {{
 </body>
 </html>"""
 
+
 def render_metric_cards(stats: dict[str, int | float]) -> str:
     """Render top-level dashboard metric cards."""
 
@@ -559,37 +564,47 @@ def render_history_table(reports: list[ScanReport]) -> str:
     )
 
 
-def render_scan_result(report: ScanReport) -> str:
-    """Render a single scan result HTML panel."""
+def render_result_panel(report: ScanReport) -> str:
+    """Render ONLY the inner content of the result panel — no <section> wrapper."""
 
     severity = html.escape(report.overall_severity.value)
+
     findings = []
     for detector_result in report.detector_results:
         for finding in detector_result.findings:
             findings.append(
-                f"<li><strong>{html.escape(detector_result.name)}</strong>: {html.escape(finding)}</li>"
+                f"<li><strong>{html.escape(detector_result.name)}</strong>: "
+                f"{html.escape(finding)}</li>"
             )
-    finding_html = "<ul class='signals'>" + "".join(findings) + "</ul>" if findings else "<p>No detector findings.</p>"
+    finding_html = (
+        "<ul class='signals'>" + "".join(findings) + "</ul>"
+        if findings
+        else "<p class='stat'>No detector findings.</p>"
+    )
+
+    status = "Clean package" if report.clean else "Threat detected"
+
     explanation = ""
     if report.explanation is not None:
         explanation = (
             "<div class='ai'>"
             "<strong>AI Analysis</strong>"
             f"<p>{html.escape(report.explanation.explanation)}</p>"
-            f"<p><strong>Recommended action:</strong> {html.escape(report.explanation.recommended_action)}</p>"
+            f"<p><strong>Recommended action:</strong> "
+            f"{html.escape(report.explanation.recommended_action)}</p>"
             "</div>"
         )
-    status = "Clean package" if report.clean else "Threat detected"
+
     return (
-        "<section class='panel'>"
-        f"<h2>{html.escape(report.target.name)} <span class='badge sev-{severity}'>{severity}</span></h2>"
-        f"<p><strong>Version:</strong> {html.escape(report.target.version or 'latest')}</p>"
-        f"<p><strong>Status:</strong> {status}</p>"
-        f"<p><strong>Duration:</strong> {report.duration_ms}ms</p>"
+        f"<h2>{html.escape(report.target.name)} "
+        f"<span class='badge sev-{severity}'>{severity}</span></h2>"
+        f"<p class='stat'><strong>Version:</strong> "
+        f"{html.escape(report.target.version or 'latest')}</p>"
+        f"<p class='stat'><strong>Status:</strong> {status}</p>"
+        f"<p class='stat'><strong>Duration:</strong> {report.duration_ms}ms</p>"
         "<h2>Signals</h2>"
         f"{finding_html}"
         f"{explanation}"
-        "</section>"
     )
 
 
